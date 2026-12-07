@@ -1,3 +1,28 @@
-fn main() {
-    println!("Hello, world!");
+pub mod engine;
+pub mod tui;
+
+use clap::Parser;
+use crate::engine::fix;
+use crate::tui::open_tui;
+
+#[derive(Parser, Debug)]
+#[command(version, about, long_about = None)]
+struct Args {
+    text: Option<Vec<String>>,
 }
+
+fn main() {
+    let args = Args::parse();
+
+    match args.text {
+        Some(texts) => {
+            for text in texts {
+                println!("{}", fix(text))
+            }
+        }
+        None => open_tui()
+    }
+
+}
+
+
