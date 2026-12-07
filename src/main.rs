@@ -3,12 +3,16 @@ pub mod tui;
 
 use clap::Parser;
 use crate::engine::fix;
-use crate::tui::open_tui;
+use crate::tui::App;
 
 #[derive(Parser, Debug)]
 #[command(version, about, long_about = None)]
 struct Args {
+    /// Write text to analyze
     text: Option<Vec<String>>,
+    #[arg(short, long, default_value_t = false)]
+    /// Open Tui (opens automatically if text doesn't supply)
+    ot: bool
 }
 
 fn main() -> color_eyre::Result<()> {
@@ -17,13 +21,19 @@ fn main() -> color_eyre::Result<()> {
 
     match args.text {
         Some(texts) => {
-            for text in texts {
+            for text in &texts {
                 println!("{}", fix(text)?)
             }
+            if args.ot {
+                let mut app = App::new(Some(texts.join("\n")));
+                app.run()?;
+            }
         }
-        None => open_tui()?
+        None => {
+            let mut app = App::new(None);
+            app.run()?;
+        }
     }
     Ok(())
 }
-
 
