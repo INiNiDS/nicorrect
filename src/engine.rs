@@ -1,3 +1,3 @@
-pub fn fix(text: String) -> String {
-    text
+pub fn fix(text: String) -> color_eyre::Result<String> {
+    Ok(text)
 }

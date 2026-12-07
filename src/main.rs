@@ -11,18 +11,19 @@ struct Args {
     text: Option<Vec<String>>,
 }
 
-fn main() {
+fn main() -> color_eyre::Result<()> {
+    color_eyre::install()?;
     let args = Args::parse();
 
     match args.text {
         Some(texts) => {
             for text in texts {
-                println!("{}", fix(text))
+                println!("{}", fix(text)?)
             }
         }
-        None => open_tui()
+        None => open_tui()?
     }
-
+    Ok(())
 }
 
 
