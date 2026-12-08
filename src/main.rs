@@ -1,6 +1,7 @@
 pub mod engine;
 pub mod tui;
 
+use crate::tui::Fixed;
 use clap::Parser;
 use crate::engine::fix;
 use crate::tui::App;
@@ -25,12 +26,12 @@ fn main() -> color_eyre::Result<()> {
                 println!("{}", fix(text)?)
             }
             if args.ot {
-                let mut app = App::new(Some(texts.join("\n")));
+                let mut app = App::new(Some(texts.join("\n")), Fixed::NotFixed);
                 app.run()?;
             }
         }
         None => {
-            let mut app = App::new(None);
+            let mut app = App::new(None, Fixed::Empty);
             app.run()?;
         }
     }
