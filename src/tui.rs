@@ -3,8 +3,10 @@ use crossterm::event;
 use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
 use ratatui::DefaultTerminal;
 use ratatui::style::{Color, Style};
+use ratatui::text::Text;
 use ratatui::widgets::{Block, BorderType, Padding};
 use ratatui_textarea::TextArea;
+use crate::engine::fix;
 
 #[derive(Default, Debug, PartialEq)]
 pub enum Fixed {
@@ -77,7 +79,10 @@ impl App {
                     (KeyCode::Char('f'), KeyModifiers::CONTROL) => {
                         if self.fixed != Fixed::Empty {
                             self.fixed = Fixed::Fixed
-                        } // TODO add fix function here
+                        }
+                        let mut text = textarea.lines().join("\n");
+                        text = fix(&*text)?;
+                        textarea = TextArea::new(text.lines().map(String::from).collect());
                     }
                     _ => {
                         if textarea.input(key) {
