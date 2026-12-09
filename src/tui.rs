@@ -1,7 +1,7 @@
 use crate::engine::fix;
 use colorgrad::{Gradient, GradientBuilder, LinearGradient};
 use crossterm::event;
-use crossterm::event::{Event, KeyCode, KeyEventKind, KeyModifiers};
+use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
 use ratatui::buffer::Buffer;
 use ratatui::layout::Rect;
 use ratatui::style::{Color, Style};
@@ -11,6 +11,19 @@ use ratatui_textarea::TextArea;
 use std::time::Duration;
 
 const SPEED: f32 = 0.002;
+
+struct Gradients {
+    empty: LinearGradient,
+    fixed: LinearGradient
+}
+
+#[derive(Default, Debug, PartialEq)]
+pub enum PollResult {
+    Break,
+    Continue,
+    #[default]
+    Nothing
+}
 
 #[derive(Default, Debug, PartialEq)]
 pub enum Fixed {
@@ -28,12 +41,9 @@ pub struct App {
 
 impl App {
     pub fn new(text: Option<String>, fixed: Fixed) -> Self {
-        match text {
-            Some(text) => Self { text, fixed },
-            None => Self {
-                text: "".to_string(),
-                fixed,
-            },
+        Self {
+            text: text.unwrap_or_default(),
+            fixed,
         }
     }
 
@@ -41,103 +51,111 @@ impl App {
         ratatui::run(|terminal| self.render(terminal))
     }
 
-    // Fsck High Complexity... Should i disable this extension? TODO
-    // For now i made high complexity x2 it's about 30 balls with genese now. Maybe i will make this extension 15 before release
-    // Function goes crazy w/ biig high complexity ('bout 35)
     pub fn render(&mut self, terminal: &mut DefaultTerminal) -> color_eyre::Result<()> {
         let mut textarea = TextArea::new(self.text.lines().map(String::from).collect());
         let mut tick: f32 = 0.0;
+        let gb_et = GradientBuilder::new()
+            .html_colors(&["lightcyan", "blue", "lightcyan"])
+            .build::<LinearGradient>()?;
+        let gb_fx = GradientBuilder::new()
+            .html_colors(&["lightgreen", "green", "lightgreen"])
+            .build::<LinearGradient>()?;
+        let gradients = Gradients {empty: gb_et, fixed: gb_fx};
         loop {
-            let is_empty = textarea.lines().iter().all(|line| line.trim().is_empty());
-            if is_empty {
-                self.fixed = Fixed::Empty
-            } else if !is_empty && self.fixed != Fixed::Fixed {
-                self.fixed = Fixed::NotFixed
-            };
-            let mut block = Block::bordered()
-                .border_type(BorderType::Rounded)
-                .padding(Padding::horizontal(1))
-                .title_bottom("ESC to Escape | Ctrl + F to fix");
-
-            match self.fixed {
-                Fixed::Fixed => {
-                    block = block
-                        .border_style(Style::new().fg(Color::Green))
-                        .title("Fixed")
-                }
-                Fixed::NotFixed => {
-                    block = block
-                        .border_style(Style::new().fg(Color::Red))
-                        .title("Editing")
-                }
-                Fixed::Empty => {
-                    block = block
-                        .border_style(Style::new().fg(Color::Gray))
-                        .title("Write some text to fix")
-                }
-            }
-
+            self.change_fixed_status(&textarea);
+            let block = self.create_block();
             textarea.set_block(block);
 
-            terminal.draw(|frame: &mut Frame| {
-                let area = frame.area();
-                frame.render_widget(&textarea, area);
-                match self.fixed {
-                    Fixed::Empty => {
-                        Self::gradient(frame.buffer_mut(), area, "lightcyan", "blue", tick).unwrap(); // Is unwrap here acceptable?
-                    }
-                    Fixed::Fixed => {
-                        Self::gradient(frame.buffer_mut(), area, "lightgreen", "green", tick).unwrap();
-                    }
-                    _ => {}
-                }
-            })?;
-            if event::poll(Duration::from_millis(30))? {
-                if let Event::Key(key) = event::read()? {
-                    if key.kind != KeyEventKind::Press {
-                        continue;
-                    }
-
-                    match (key.code, key.modifiers) {
-                        (KeyCode::Esc, _) => break,
-                        (KeyCode::Char('c'), KeyModifiers::CONTROL) => break,
-                        (KeyCode::Char('f'), KeyModifiers::CONTROL) => {
-                            if self.fixed != Fixed::Empty {
-                                self.fixed = Fixed::Fixed
-                            }
-                            let mut text = textarea.lines().join("\n");
-                            text = fix(&*text)?;
-                            textarea = TextArea::new(text.lines().map(String::from).collect());
-                        }
-                        _ => {
-                            if textarea.input(key) {
-                                self.fixed = Fixed::NotFixed
-                            }
-                        }
-                    }
-                }
+            self.draw(&textarea, terminal, tick, &gradients)?;
+            match self.watch_event(&mut textarea)? {
+                PollResult::Break => {break}
+                PollResult::Continue => {continue}
+                PollResult::Nothing => {}
             }
-            tick += SPEED
+
+            tick = (tick + SPEED) % 1.0
         }
         Ok(())
+    }
+
+    fn change_fixed_status(&mut self, text_area: &TextArea) {
+        let is_empty = text_area.lines().iter().all(|line| line.trim().is_empty());
+        if is_empty {
+            self.fixed = Fixed::Empty
+        } else if !is_empty && self.fixed != Fixed::Fixed {
+            self.fixed = Fixed::NotFixed
+        };
+    }
+
+    fn create_block(&self) -> Block<'static> {
+        let block = Block::bordered()
+            .border_type(BorderType::Rounded)
+            .padding(Padding::horizontal(1))
+            .title_bottom("ESC to Escape | Ctrl + F to fix");
+
+        match self.fixed {
+            Fixed::Fixed => {
+                block
+                    .border_style(Style::new().fg(Color::Green))
+                    .title("Fixed")
+            }
+            Fixed::NotFixed => {
+                block
+                    .border_style(Style::new().fg(Color::Red))
+                    .title("Editing")
+            }
+            Fixed::Empty => {
+                block
+                    .border_style(Style::new().fg(Color::Gray))
+                    .title("Write some text to fix")
+            }
+        }
+    }
+
+    fn draw(&self, textarea: &TextArea, terminal: &mut DefaultTerminal, tick: f32, gradients: &Gradients) -> color_eyre::Result<()> {
+        terminal.draw(|frame: &mut Frame| {
+            let area = frame.area();
+            frame.render_widget(textarea, area);
+            match self.fixed {
+                Fixed::Empty => {
+                    Self::gradient(frame.buffer_mut(), area, &gradients.empty, tick);
+                }
+                Fixed::Fixed => {
+                    Self::gradient(frame.buffer_mut(), area, &gradients.fixed, tick);
+                }
+                _ => {}
+            }
+        })?;
+        Ok(())
+    }
+
+    fn watch_event(&mut self, textarea: &mut TextArea) -> color_eyre::Result<PollResult> {
+        if event::poll(Duration::from_millis(30))? {
+            if let Event::Key(key) = event::read()? {
+                if key.kind != KeyEventKind::Press {
+                    return Ok(PollResult::Continue);
+                }
+
+                return self.match_keys(key, textarea)
+            }
+        }
+        Ok(PollResult::Nothing)
     }
 
     fn gradient(
         buffer: &mut Buffer,
         area: Rect,
-        start_color: &str,
-        end_color: &str,
+        gb: &LinearGradient,
         tick: f32
-    ) -> color_eyre::Result<()> {
+    ) {
         if area.width <= 2 || area.height <= 2 {
-            return Ok(());
+            return;
         }
 
         let max_x = area.right() - 1;
         let max_y = area.bottom() - 1;
-        let gb = GradientBuilder::new()
-            .html_colors(&[start_color, end_color, start_color])
-            .build::<LinearGradient>()?;
+        let max = ((area.width - 1) + (area.height - 1)) as f32;
+
         for y in area.top()..=max_y {
             for x in area.left()..=max_x {
                 if x > area.left() && x < max_x && y > area.top() && y < max_y {
@@ -145,7 +163,6 @@ impl App {
                 }
                 let dx = (x - area.left()) as f32;
                 let dy = (y - area.top()) as f32;
-                let max = ((area.width - 1) + (area.height - 1)) as f32;
                 let t = ((dx + dy) / max + tick) % 1.0;
                 if let Some(cell) = buffer.cell_mut((x, y)) {
                     let color = gb.at(t).to_rgba8();
@@ -153,6 +170,27 @@ impl App {
                 }
             }
         }
-        Ok(())
+    }
+
+    fn match_keys(&mut self, key: KeyEvent, textarea: &mut TextArea) -> color_eyre::Result<PollResult> {
+        match (key.code, key.modifiers) {
+            (KeyCode::Esc, _) => Ok(PollResult::Break),
+            (KeyCode::Char('c'), KeyModifiers::CONTROL) => Ok(PollResult::Break),
+            (KeyCode::Char('f'), KeyModifiers::CONTROL) => {
+                if self.fixed != Fixed::Empty {
+                    self.fixed = Fixed::Fixed
+                }
+                let mut text = textarea.lines().join("\n");
+                text = fix(&text)?;
+                *textarea = TextArea::new(text.lines().map(String::from).collect());
+                Ok(PollResult::Nothing)
+            }
+            _ => {
+                if textarea.input(key) {
+                    self.fixed = Fixed::NotFixed
+                }
+                Ok(PollResult::Nothing)
+            }
+        }
     }
 }
