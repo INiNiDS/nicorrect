@@ -1,4 +1,4 @@
-use crate::engine::fix;
+use crate::engine::Engine;
 use colorgrad::{Gradient, GradientBuilder, LinearGradient};
 use crossterm::event;
 use crossterm::event::{Event, KeyCode, KeyEvent, KeyEventKind, KeyModifiers};
@@ -37,13 +37,15 @@ pub enum Fixed {
 pub struct App {
     text: String,
     fixed: Fixed,
+    engine: Engine
 }
 
 impl App {
-    pub fn new(text: Option<String>, fixed: Fixed) -> Self {
+    pub fn new(text: Option<String>, fixed: Fixed, engine: Engine) -> Self {
         Self {
             text: text.unwrap_or_default(),
             fixed,
+            engine
         }
     }
 
@@ -181,7 +183,7 @@ impl App {
                     self.fixed = Fixed::Fixed
                 }
                 let mut text = textarea.lines().join("\n");
-                text = fix(&text)?;
+                text = self.engine.fix(&text)?;
                 *textarea = TextArea::new(text.lines().map(String::from).collect());
                 Ok(PollResult::Nothing)
             }

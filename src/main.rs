@@ -3,7 +3,7 @@ pub mod tui;
 
 use crate::tui::Fixed;
 use clap::Parser;
-use crate::engine::fix;
+use crate::engine::Engine;
 use crate::tui::App;
 
 #[derive(Parser, Debug)]
@@ -19,19 +19,20 @@ struct Args {
 fn main() -> color_eyre::Result<()> {
     color_eyre::install()?;
     let args = Args::parse();
+    let engine = Engine::new();
 
     match args.text {
         Some(texts) => {
             for text in &texts {
-                println!("{}", fix(text)?)
+                println!("{}", engine.fix(text)?)
             }
             if args.ot {
-                let mut app = App::new(Some(texts.join("\n")), Fixed::NotFixed);
+                let mut app = App::new(Some(texts.join("\n")), Fixed::NotFixed, engine);
                 app.run()?;
             }
         }
         None => {
-            let mut app = App::new(None, Fixed::Empty);
+            let mut app = App::new(None, Fixed::Empty, engine);
             app.run()?;
         }
     }
