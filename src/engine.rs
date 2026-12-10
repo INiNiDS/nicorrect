@@ -46,6 +46,48 @@ impl Engine {
         }
         hashset
     }
+
+    /// Fixing one word
+    fn lookup(&self, word: &str) -> color_eyre::Result<String> {
+        if self.exact.contains_key(word) {
+            return Ok(word.to_string());
+        }
+
+        Ok(word.to_string())
+    }
+
+    // So hard name :(
+    fn damerau_levenshtein(a: &str, b: &str) -> usize {
+        let a_chars: Vec<char> = a.chars().collect();
+        let b_chars: Vec<char> = b.chars().collect();
+        let n = a_chars.len();
+        let m = b_chars.len();
+        if n.abs_diff(m) > 2 {
+            return usize::MAX;
+        }
+
+        let mut dp = vec![vec![0; m + 1]; n + 1];
+        for i in 0..=n {
+            dp[i][0] = i;
+        }
+        for j in 0..=m {
+            dp[0][j] = j;
+        }
+
+        for i in 1..=n {
+            for j in 1..=m {
+                let cost = if a_chars[i - 1] == b_chars[j - 1] { 0 } else { 1 };
+                let top = dp[i - 1][j] + 1;
+                let left = dp[i][j - 1] + 1;
+                let diag = dp[i - 1][j - 1] + cost;
+                dp[i][j] = top.min(left).min(diag);
+                if i > 1 && j > 1 && a_chars[i - 1] == b_chars[j - 2] && a_chars[i - 2] == b_chars[j - 1] {
+                    dp[i][j] = dp[i][j].min(dp[i - 2][j - 2] + 1);
+                }
+            }
+        }
+        dp[n][m]
+    }
 }
 
 impl From<&str> for Engine {
