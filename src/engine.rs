@@ -4,7 +4,7 @@ use std::collections::{HashMap, HashSet};
 
 const DICTIONARY: &str = include_str!("frequency_dictionary_en_82_765.txt");
 
-#[derive(PartialEq, Default, Debug)]
+#[derive(PartialEq, Debug)]
 pub struct Engine {
     entries: Vec<(String, u64)>,
     exact: HashMap<String, usize>,
@@ -17,7 +17,26 @@ impl Engine {
     }
 
     pub fn fix(&self, text: &str) -> color_eyre::Result<String> {
-        Ok(text.to_string())
+        let mut result = String::with_capacity(text.len());
+        let mut token = String::new(); // Buffer for current word
+
+        for ch in text.chars() {
+            if ch.is_alphanumeric() || ch == '_' {
+                token.push(ch)
+            } else {
+                if !token.is_empty() {
+                    result.push_str(&self.process_word(&token))
+                }
+                token.clear();
+                result.push(ch);
+            }
+        }
+
+        if !token.is_empty() {
+            result.push_str(&self.process_word(&token))
+        }
+
+        Ok(result)
     }
 
     pub fn generate_deletes(word: &str) -> HashSet<String> {
@@ -45,6 +64,28 @@ impl Engine {
             }
         }
         hashset
+    }
+
+    fn process_word(&self, word: &str) -> String {
+        if !word.chars().all(|c| c.is_alphabetic()) {
+            return word.to_string();
+        }
+
+        let is_all_caps = word.chars().count() > 1 && word.chars().all(|c| c.is_uppercase());
+        let is_capitalized = word.chars().next().is_some_and(|c| c.is_uppercase());
+        if !is_all_caps && word.chars().skip(1).any(|c| c.is_uppercase()) {
+            return word.to_string();
+        }
+        let fixed = self.lookup(word);
+        if is_all_caps {
+            fixed.to_uppercase()
+        } else if is_capitalized {
+           let mut chars = fixed.chars();
+            let first = chars.next().unwrap_or_default();
+            format!("{}{}", first.to_uppercase(), chars.as_str())
+        } else {
+            fixed
+        }
     }
 
     /// Fixing one word

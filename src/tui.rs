@@ -33,7 +33,7 @@ pub enum Fixed {
     Fixed,
 }
 
-#[derive(Default, Debug, PartialEq)]
+#[derive(Debug, PartialEq)]
 pub struct App {
     text: String,
     fixed: Fixed,
