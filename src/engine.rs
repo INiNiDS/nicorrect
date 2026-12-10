@@ -48,12 +48,39 @@ impl Engine {
     }
 
     /// Fixing one word
-    fn lookup(&self, word: &str) -> color_eyre::Result<String> {
-        if self.exact.contains_key(word) {
-            return Ok(word.to_string());
+    fn lookup(&self, word: &str) -> String {
+        let lower = word.to_lowercase();
+        if self.exact.contains_key(&lower) {
+            return word.to_string();
         }
 
-        Ok(word.to_string())
+        let mut candidates: HashSet<usize> = HashSet::new();
+        for del in Self::generate_deletes(&lower) {
+            if let Some(ids) = self.deletes.get(&del) {
+                candidates.extend(ids)
+            }
+        }
+
+        let mut best_word: Option<&str> = None;
+        let mut best_dist = usize::MAX;
+        let mut best_freq = 0;
+        for id in candidates {
+            let (cand, freq) = &self.entries[id];
+            let dist = Self::damerau_levenshtein(&lower, cand);
+            if dist > 2  {
+                continue;
+            }
+
+            if best_word.is_none() || dist < best_dist || (dist == best_dist && *freq > best_freq) {
+                best_word = Some(cand);
+                best_dist = dist;
+                best_freq = *freq;
+            }
+        }
+        let Some(returning_word) = best_word else {
+            return lower
+        };
+        returning_word.to_string()
     }
 
     // So hard name :(
