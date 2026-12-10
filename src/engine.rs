@@ -20,7 +20,7 @@ impl Engine {
         Ok(text.to_string())
     }
 
-    fn generate_deletes(word: &str) -> HashSet<String> {
+    pub fn generate_deletes(word: &str) -> HashSet<String> {
         let chars: Vec<char> = word.chars().take(7).collect();
         let mut hashset: HashSet<String> = HashSet::new();
         hashset.insert(chars.iter().collect());
@@ -78,7 +78,7 @@ impl Engine {
             }
         }
         let Some(returning_word) = best_word else {
-            return lower
+            return word.to_string()
         };
         returning_word.to_string()
     }
@@ -150,5 +150,68 @@ impl From<&str> for Engine {
             exact,
             deletes,
         }
+    }
+}
+
+// Next section names "Test" and you can't believe what will there...
+// 1
+// 2
+// 3
+// 4 (Not yet)
+// 5
+// 6 (not yet too)
+// 7
+// 8
+// 9
+// 0
+// HERE TESTS!!!!!
+
+
+#[cfg(test)]
+mod test {
+    use crate::engine::Engine;
+
+    const TEST_DICTIONARY: &str = include_str!("test_dictionary.txt");
+
+    #[test]
+    fn test_fast_path() {
+        let engine = Engine::from(TEST_DICTIONARY);
+        assert_eq!(engine.lookup("Apple"), "Apple");
+        assert_eq!(engine.lookup("apple"), "apple");
+    }
+
+    #[test]
+    fn test_one_symbol() {
+        let engine = Engine::from(TEST_DICTIONARY);
+        assert_eq!(engine.lookup("aple"), "apple");
+        assert_eq!(engine.lookup("appple"), "apple");
+        assert_eq!(engine.lookup("axple"), "apple");
+        assert_eq!(engine.lookup("aplpe"), "apple");
+    }
+
+    #[test]
+    fn test_two_symbol() {
+        let engine = Engine::from(TEST_DICTIONARY);
+        assert_eq!(engine.lookup("aplex"), "apple");
+    }
+
+    #[test]
+    fn test_freq() {
+        let engine = Engine::from(TEST_DICTIONARY);
+        assert_eq!(engine.lookup("helo"), "hero"); // Hero in test dictionary is more freq than hello;
+    }
+
+    #[test]
+    fn test_short_words() {
+        let engine = Engine::from(TEST_DICTIONARY);
+        assert_eq!(engine.lookup("tx"), "to");
+        assert_eq!(engine.lookup("t"), "to");
+    }
+
+    #[test]
+    fn test_unknown_word() {
+        let engine = Engine::from(TEST_DICTIONARY);
+        assert_eq!(engine.lookup("GitHub"), "GitHub");
+        assert_eq!(engine.lookup("zzzzzzzzzz"), "zzzzzzzzzz")
     }
 }

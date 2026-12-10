@@ -1,0 +1,6 @@
+apple 100
+apply 100000
+hello 500
+hero 50000
+the 90000
+to 5000
