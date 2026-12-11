@@ -14,10 +14,9 @@ use clap::Parser;
 use color_eyre::eyre::WrapErr;
 use std::env;
 use std::sync::Arc;
-use axum::routing::any;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
-use tracing::error;
+use tracing::{error, info};
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -50,12 +49,7 @@ where
 struct Args {
     /// Write text to analyze
     text: Option<Vec<String>>,
-    #[arg(
-        short,
-        long,
-        default_value_t = false,
-        conflicts_with = "start_a_server"
-    )]
+    #[arg(short, long, default_value_t = false)]
     /// Open Tui (opens automatically if text doesn't supply)
     ot: bool,
     #[arg(short, long, default_value_t = false)]
@@ -64,48 +58,82 @@ struct Args {
 }
 
 struct AppState {
-    engine: Engine,
+    engine: Arc<Engine>,
 }
 
+// Wow High Complexity TODO probably fix in the next commit
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
     color_eyre::install()?;
-    dotenvy::dotenv()?;
+    dotenvy::dotenv().ok();
     let args = Args::parse();
-    let engine = Engine::new();
+    let engine = Arc::new(Engine::new());
 
     let (non_blocking_writer, _guard) =
         tracing_appender::non_blocking(tracing_appender::rolling::daily("logs", "app.log"));
-    let terminal_layer = tracing_subscriber::fmt::layer();
     let file_layer = tracing_subscriber::fmt::layer()
         .with_writer(non_blocking_writer)
-        .with_ansi(false);
+        .with_ansi(false); // Kinda took from quizni
+
+    let is_tui_mode = args.ot || (args.text.is_none() && !args.start_a_server);
+    let terminal_layer = if !is_tui_mode {
+        Some(tracing_subscriber::fmt::layer())
+    } else {
+        None
+    };
 
     tracing_subscriber::registry()
         .with(EnvFilter::new("info,tower_http=debug"))
-        .with(terminal_layer)
         .with(file_layer)
+        .with(terminal_layer)
+        .with(tracing_error::ErrorLayer::default())
         .init();
 
-    match args.text {
-        Some(texts) => {
-            for text in &texts {
-                println!("{}", engine.fix(text)?)
-            }
-            if args.ot {
-                let mut app = App::new(Some(texts.join("\n")), Fixed::NotFixed, engine);
-                app.run()?;
-            }
+    if let Some(texts) = &args.text {
+        for text in texts {
+            println!("{}", engine.fix(text)?)
         }
-        None => {
-            let mut app = App::new(None, Fixed::Empty, engine);
-            app.run()?;
+
+        if !args.ot && !args.start_a_server {
+            return Ok(());
         }
     }
-    let state = AppState { engine };
-    if args.start_a_server {
-        start_a_server(state).await?;
+
+    let server_handle = if args.start_a_server {
+        let state = AppState {
+            engine: Arc::clone(&engine),
+        };
+        Some(tokio::spawn(async move {
+            if let Err(err) = start_a_server(state).await {
+                error!("Can't run server: {err}");
+            }
+        }))
+    } else {
+        None
+    };
+
+    if is_tui_mode {
+        let initial_text = args.text.map(|t| t.join("\n"));
+        let status = if initial_text.is_some() {
+            Fixed::NotFixed
+        } else {
+            Fixed::Empty
+        };
+
+        let mut app = App::new(initial_text, status, Arc::clone(&engine));
+        let tui_res = app.run();
+
+        if let Some(handle) = server_handle {
+            handle.abort();
+        }
+
+        tui_res?;
+    } else if let Some(handle) = server_handle {
+        info!("Server running. Press Ctrl with C to abort \"_\"");
+        tokio::signal::ctrl_c().await?;
+        handle.abort()
     }
+
     Ok(())
 }
 
@@ -117,8 +145,8 @@ async fn start_a_server(state: AppState) -> color_eyre::Result<()> {
         .with_state(Arc::from(state)); // Be Careful!!
     let listener = tokio::net::TcpListener::bind(format!(
         "{}:{}",
-        env::var("API_LISTENER")?,
-        env::var("API_LISTENER_PORT")?
+        env::var("API_LISTENER").unwrap_or("0.0.0.0".to_string()), // Be Careful too!!
+        env::var("API_LISTENER_PORT").unwrap_or("9123".to_string())
     ))
     .await?;
     axum::serve(listener, router).await?;

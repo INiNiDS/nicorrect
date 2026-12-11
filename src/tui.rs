@@ -1,3 +1,4 @@
+use std::sync::Arc;
 use crate::engine::Engine;
 use colorgrad::{Gradient, GradientBuilder, LinearGradient};
 use crossterm::event;
@@ -37,11 +38,11 @@ pub enum Fixed {
 pub struct App {
     text: String,
     fixed: Fixed,
-    engine: Engine
+    engine: Arc<Engine>
 }
 
 impl App {
-    pub fn new(text: Option<String>, fixed: Fixed, engine: Engine) -> Self {
+    pub fn new(text: Option<String>, fixed: Fixed, engine: Arc<Engine>) -> Self {
         Self {
             text: text.unwrap_or_default(),
             fixed,
