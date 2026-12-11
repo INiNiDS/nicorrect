@@ -1,0 +1,24 @@
+{
+  "name": "Nicorrect",
+  "version": "0.1",
+  "manifest_version": 3,
+  "background": {
+    "scripts": ["background.js"],
+    "service_worker": "background.js"
+  },
+  "content_scripts": [
+    {
+      "matches": ["<all_urls>"],
+      "js": ["content.js"]
+    }
+  ],
+  "host_permissions": [
+    "http://localhost:9123/*",
+    "http://127.0.0.1:9123/*"
+  ],
+  "browser_specific_settings": {
+    "gecko": {
+      "id": "nicorrect@ininids.in.rs"
+    }
+  }
+}

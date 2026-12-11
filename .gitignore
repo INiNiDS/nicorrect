@@ -1,3 +1,6 @@
 /target
 logs
+# New type of .env: we have many options: .env, .env.local, .env.example etc. But .env.env is a best way to hide you
 .env.env
+# You still need .env tho
+.env
