@@ -65,11 +65,16 @@ And you will receive
 }
 ```
 
+## Credits
+
+Some credits to creator of SymSpell algorithm - Wolf Carbe.
+Thanks!
+
+
 ## License
 
 This Project is licensed under GPLv3.
 
 And as always...
-
 
 # Thanks for checking out!
