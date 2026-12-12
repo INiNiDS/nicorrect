@@ -1,15 +1,21 @@
 {
   "name": "Nicorrect",
-  "version": "0.1",
+  "version": "0.1.1",
   "manifest_version": 3,
   "background": {
-    "scripts": ["background.js"],
+    "scripts": [
+      "background.js"
+    ],
     "service_worker": "background.js"
   },
   "content_scripts": [
     {
-      "matches": ["<all_urls>"],
-      "js": ["content.js"]
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "content.js"
+      ]
     }
   ],
   "host_permissions": [
@@ -18,7 +24,12 @@
   ],
   "browser_specific_settings": {
     "gecko": {
-      "id": "nicorrect@ininids.in.rs"
+      "id": "nicorrect@ininids.in.rs",
+      "data_collection_permissions": {
+        "required": [
+          "websiteContent"
+        ]
+      }
     }
   }
 }

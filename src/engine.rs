@@ -160,6 +160,7 @@ impl Engine {
 
 impl From<&str> for Engine {
     fn from(value: &str) -> Self {
+        let value = value.trim_start_matches('\u{FEFF}');
         let lines = value.lines();
         let mut entries: Vec<(String, u64)> = Vec::new();
         let mut exact: HashMap<String, usize> = HashMap::new();
