@@ -10,10 +10,11 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use clap::Parser;
+use clap::{arg, Parser};
 use color_eyre::eyre::WrapErr;
 use std::env;
 use std::sync::Arc;
+use tokio::task::JoinHandle;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
@@ -61,7 +62,7 @@ struct AppState {
     engine: Arc<Engine>,
 }
 
-// Wow High Complexity TODO probably fix in the next commit
+// Now it's medium complexity with 95%, but... let be like this.
 #[tokio::main]
 async fn main() -> color_eyre::Result<()> {
     color_eyre::install()?;
@@ -69,25 +70,7 @@ async fn main() -> color_eyre::Result<()> {
     let args = Args::parse();
     let engine = Arc::new(Engine::new());
 
-    let (non_blocking_writer, _guard) =
-        tracing_appender::non_blocking(tracing_appender::rolling::daily("logs", "app.log"));
-    let file_layer = tracing_subscriber::fmt::layer()
-        .with_writer(non_blocking_writer)
-        .with_ansi(false); // Kinda took from quizni
-
-    let is_tui_mode = args.ot || (args.text.is_none() && !args.start_a_server);
-    let terminal_layer = if !is_tui_mode {
-        Some(tracing_subscriber::fmt::layer())
-    } else {
-        None
-    };
-
-    tracing_subscriber::registry()
-        .with(EnvFilter::new("info,tower_http=debug"))
-        .with(file_layer)
-        .with(terminal_layer)
-        .with(tracing_error::ErrorLayer::default())
-        .init();
+    let is_tui_mode = register_logging(&args);
 
     if let Some(texts) = &args.text {
         for text in texts {
@@ -99,18 +82,7 @@ async fn main() -> color_eyre::Result<()> {
         }
     }
 
-    let server_handle = if args.start_a_server {
-        let state = AppState {
-            engine: Arc::clone(&engine),
-        };
-        Some(tokio::spawn(async move {
-            if let Err(err) = start_a_server(state).await {
-                error!("Can't run server: {err}");
-            }
-        }))
-    } else {
-        None
-    };
+    let server_handle = start_server_if_should(args.start_a_server, Arc::clone(&engine));
 
     if is_tui_mode {
         let initial_text = args.text.map(|t| t.join("\n"));
@@ -165,4 +137,43 @@ async fn axfix(
             .wrap_err("Problem with fixing text")?,
     };
     Ok(Json(fixed))
+}
+
+// Returns is tui mode
+fn register_logging(args: &Args) -> bool {
+    let (non_blocking_writer, _guard) =
+        tracing_appender::non_blocking(tracing_appender::rolling::daily("logs", "app.log"));
+    let file_layer = tracing_subscriber::fmt::layer()
+        .with_writer(non_blocking_writer)
+        .with_ansi(false); // Kinda took from quizni
+
+    let is_tui_mode = args.ot || (args.text.is_none() && !args.start_a_server);
+    let terminal_layer = if !is_tui_mode {
+        Some(tracing_subscriber::fmt::layer())
+    } else {
+        None
+    };
+
+    tracing_subscriber::registry()
+        .with(EnvFilter::new("info,tower_http=debug"))
+        .with(file_layer)
+        .with(terminal_layer)
+        .with(tracing_error::ErrorLayer::default())
+        .init();
+    is_tui_mode
+}
+
+fn start_server_if_should(should: bool, engine: Arc<Engine>) -> Option<JoinHandle<()>> {
+    if should {
+        let state = AppState {
+            engine: Arc::clone(&engine),
+        };
+        Some(tokio::spawn(async move {
+            if let Err(err) = start_a_server(state).await {
+                error!("Can't run server: {err}");
+            }
+        }))
+    } else {
+        None
+    }
 }
