@@ -47,6 +47,10 @@ As Mozilla still didn't approve my project you have two options:
 1. Chrome (and forks): Go to `chrome://extensions`, enable Developer Mode, then press Load Unpacked, and choose folder extension/
 2. Firefox (and forks): Go to `about:debugging#/runtime/this-firefox`, Press Load Temporary add-on and choose extension/manifest.json.
 
+## Web Extension Usage
+
+Go to any site, write some text and press Alt + X
+
 ## API
 
 API is easy:
@@ -64,6 +68,25 @@ And you will receive
   "text": "My very cool text that i need to fix"
 }
 ```
+
+## Note
+
+This is a first version, so you basically will have bad autocorrection
+
+For example:
+
+You wrote: 
+> You probably ned some money th your bill. It's ok
+
+Then you correct and think:
+> You probably need some money to your bill. It's ok
+
+But receive:
+> You probably ned some money the your bill. It'is of
+
+The reason is word Ned is existing, and the much frequenter than to. 
+
+In next Weeks I want to upgrade algorithm.
 
 ## Credits
 
