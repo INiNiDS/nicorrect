@@ -21,6 +21,4 @@ tokenizer.post_processor = processors.TemplateProcessing(
 tokenizer.train(["data/train.txt"], trainer)
 tokenizer.save("tokenizer.json")
 
-output = tokenizer.encode("My bed is [MASK] under the floor.")
-print("Tokens:", output.tokens)
-print("IDs", output.ids)
+print(tokenizer.get_vocab_size())
