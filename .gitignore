@@ -4,3 +4,6 @@ logs
 .env.env
 # You still need .env tho
 .env
+.venv/
+__pycache__
+data/
