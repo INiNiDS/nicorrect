@@ -52,3 +52,7 @@ they went to [MASK] house.
   their      logit=  6.225  prob=0.0368
   there      logit=  2.149  prob=0.0006
 """
+
+
+n = sum(p.numel() for p in model.parameters())
+print(f"{n/1e6:.2f}M")
