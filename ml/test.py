@@ -1,6 +1,6 @@
 from transformers import pipeline
 
-fill = pipeline("fill-mask", model="models/model_trained", tokenizer="models/model_trained", top_k=5)
+fill = pipeline("fill-mask", model="models/model_trained_v2", tokenizer="models/model_trained_v2", top_k=5)
 
 def print_text(text: str):
     for r in fill(text):
@@ -13,3 +13,5 @@ print_text("say [MASK] to your friends")
 
 # I think results are really bad :(
 # Maybe should i try give model some variants...
+# Not actually in v2
+# V2 version is just majestic...

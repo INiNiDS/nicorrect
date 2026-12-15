@@ -82,3 +82,6 @@ trainer = Trainer(
 trainer.train()
 trainer.save_model("models/model_trained_v2")
 tokenizer.save_pretrained("models/model_trained_v2")
+
+
+# 2 h 20 m training..

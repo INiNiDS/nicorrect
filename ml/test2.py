@@ -1,7 +1,7 @@
 import torch
 from transformers import AutoTokenizer, BertForMaskedLM
 
-path = "models/model_trained"
+path = "models/model_trained_v2"
 
 
 tokenizer = AutoTokenizer.from_pretrained(path)
