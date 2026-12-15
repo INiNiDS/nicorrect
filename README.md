@@ -42,11 +42,13 @@ Install from https://github.com/ininids/nicorrect/releases
 
 ### Web Extension
 
-As Mozilla still didn't approve my project you have two options:
+
+As Mozilla still didn't approve my project you have two options: 
 
 1. Chrome (and forks): Go to `chrome://extensions`, enable Developer Mode, then press Load Unpacked, and choose folder extension/
 2. Firefox (and forks): Go to `about:debugging#/runtime/this-firefox`, Press Load Temporary add-on and choose extension/manifest.json.
 
+// Mozilla now approved extension: https://addons.mozilla.org/addon/nicorrect/
 ## Web Extension Usage
 
 Go to any site, write some text and press Alt + X
