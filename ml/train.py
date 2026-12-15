@@ -57,17 +57,17 @@ collator = DataCollatorForLanguageModeling(
 )
 
 arguments = TrainingArguments(
-    output_dir="checkpoints/",
+    output_dir="checkpoints_v2/",
     eval_strategy="epoch",
     save_strategy="epoch",
     save_total_limit=1,
     learning_rate=3e-4,
     weight_decay=0.1,
-    num_train_epochs=3,
+    num_train_epochs=10,
     per_device_eval_batch_size=128,
     per_device_train_batch_size=128,
     bf16=True,
-    logging_steps=100,
+    logging_steps=500,
 )
 
 trainer = Trainer(
@@ -80,5 +80,5 @@ trainer = Trainer(
 )
 
 trainer.train()
-trainer.save_model("models/model_trained")
-tokenizer.save_pretrained("models/model_trained")
+trainer.save_model("models/model_trained_v2")
+tokenizer.save_pretrained("models/model_trained_v2")
