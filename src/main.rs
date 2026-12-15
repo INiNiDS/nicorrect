@@ -1,6 +1,7 @@
 pub mod engine;
 pub mod models;
 pub mod tui;
+pub mod nn;
 
 use crate::engine::Engine;
 use crate::models::{FixedText, IncomingText};

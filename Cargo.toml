@@ -19,3 +19,8 @@ tracing-appender = "0.2.5"
 tracing-error = "0.2.1"
 dotenvy = "0.15.7"
 tower-http = {version = "0.7.1", features = ["trace", "cors"]}
+candle-core = "0.11.1"
+candle-nn = "0.11.1"
+candle-transformers = "0.11.1"
+tokenizers = "1.0.0-rc.6"
+serde_json = "1.0.157"
