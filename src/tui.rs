@@ -34,7 +34,6 @@ pub enum Fixed {
     Fixed,
 }
 
-#[derive(Debug, PartialEq)]
 pub struct App {
     text: String,
     fixed: Fixed,

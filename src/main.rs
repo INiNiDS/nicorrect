@@ -11,7 +11,7 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use clap::{arg, Parser};
+use clap::{Parser};
 use color_eyre::eyre::WrapErr;
 use std::env;
 use std::sync::Arc;

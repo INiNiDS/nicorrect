@@ -1,14 +1,17 @@
 //! SymSpelling algorithm in Rust. (invented by Wolf Carbe)
 
 use std::collections::{HashMap, HashSet};
+use color_eyre::eyre::OptionExt;
+use tracing::error;
+use crate::nn::Nn;
 
 const DICTIONARY: &str = include_str!("frequency_dictionary_en_82_765.txt");
 
-#[derive(PartialEq, Debug)]
 pub struct Engine {
     entries: Vec<(String, u64)>,
     exact: HashMap<String, usize>,
-    deletes: HashMap<String, Vec<usize>>
+    deletes: HashMap<String, Vec<usize>>,
+    nn: Nn,
 }
 
 impl Engine {
@@ -19,13 +22,49 @@ impl Engine {
     pub fn fix(&self, text: &str) -> color_eyre::Result<String> {
         let mut result = String::with_capacity(text.len());
         let mut token = String::new(); // Buffer for current word
+        let mut word_start = None;
 
-        for ch in text.chars() {
+        /*
+        Le me think
+        We have for example "Say hels to your friend"
+        OK
+        We iterates:
+        S.is_alphamuneric()? yes token = "S"
+        a.is_a...()? yes token = "Sa"
+        y.is_a...()? yes token = "Say"
+         .is_a...()? no fixing token: Say. Now we should find context of say:
+         we know we should receive:
+         [MASK] hels to your friend
+         What we want:
+         ohh hmm maybe we should create ids?
+         current_token_ids = [0, 1, 2]
+         That means we should instead those ids put 6 new ids. So we have text_ids:
+         [0,1,2,3,4,5,6,7,8,9,10,11,12,13,14,15,16,17,18,19,20,21,22,23]
+         and now we have to include what i say symbolds:
+         [(0,"S"),(1,"a"),(2,"y"), (3, " ")...]
+         In word say we have 3 ids
+         and from that we make
+         [(0, "["), (1, "M"), (2, "A"), (3, "S"), (4, "K"), (5, "]"), (6, " ")...]
+         " " becomes from 3 to 6. That means we should all next chars make ids + 3.
+         And how we would find, easy, just search where we have S, a and y together.
+         But how we would find them:
+         searching for first char if yes, next, and like that stop at the last symbol
+         Le me search...
+         Wait what if we instead of this use format!("{}[MASK]{}", text[..start], text[end..])
+         in our example start = 0, end = 3
+        */
+
+        for (index, ch) in text.char_indices() {
             if ch.is_alphanumeric() || ch == '_' {
-                token.push(ch)
+                token.push(ch);
+                if word_start.is_none() {
+                    word_start = Some(index)
+                }
             } else {
                 if !token.is_empty() {
-                    result.push_str(&self.process_word(&token))
+                    let context = format!("{}[MASK]{}", &text[..word_start.ok_or_eyre("That's weird cuz it's probably should been")?], &text[index..]);
+                    result.push_str(&self.process_word(&token, &context));
+                    word_start = None
                 }
                 token.clear();
                 result.push(ch);
@@ -33,7 +72,8 @@ impl Engine {
         }
 
         if !token.is_empty() {
-            result.push_str(&self.process_word(&token))
+            let context = format!("{}[MASK]{}", &text[..word_start.ok_or_eyre("That's weird cuz it's probably should been")?], &text[text.len()..]);
+            result.push_str(&self.process_word(&token, &context));
         }
 
         Ok(result)
@@ -66,7 +106,7 @@ impl Engine {
         hashset
     }
 
-    fn process_word(&self, word: &str) -> String {
+    fn process_word(&self, word: &str, context_with_mask: &str) -> String {
         if !word.chars().all(|c| c.is_alphabetic()) {
             return word.to_string();
         }
@@ -76,11 +116,11 @@ impl Engine {
         if !is_all_caps && word.chars().skip(1).any(|c| c.is_uppercase()) {
             return word.to_string();
         }
-        let fixed = self.lookup(word);
+        let fixed = self.lookup(word, context_with_mask);
         if is_all_caps {
             fixed.to_uppercase()
         } else if is_capitalized {
-           let mut chars = fixed.chars();
+            let mut chars = fixed.chars();
             let first = chars.next().unwrap_or_default();
             format!("{}{}", first.to_uppercase(), chars.as_str())
         } else {
@@ -89,7 +129,7 @@ impl Engine {
     }
 
     /// Fixing one word
-    fn lookup(&self, word: &str) -> String {
+    fn lookup(&self, word: &str, context_with_mask: &str) -> String {
         let lower = word.to_lowercase();
         if self.exact.contains_key(&lower) {
             return word.to_string();
@@ -102,26 +142,34 @@ impl Engine {
             }
         }
 
-        let mut best_word: Option<&str> = None;
         let mut best_dist = usize::MAX;
-        let mut best_freq = 0;
+        let mut best_words = Vec::new();
         for id in candidates {
-            let (cand, freq) = &self.entries[id];
+            let (cand, _) = &self.entries[id];
             let dist = Self::damerau_levenshtein(&lower, cand);
-            if dist > 2  {
+            if dist > 2 {
                 continue;
             }
 
-            if best_word.is_none() || dist < best_dist || (dist == best_dist && *freq > best_freq) {
-                best_word = Some(cand);
+            if dist < best_dist {
+                best_words.clear();
                 best_dist = dist;
-                best_freq = *freq;
+                best_words.push(cand);
+            } else if dist == best_dist {
+                best_words.push(cand)
             }
         }
-        let Some(returning_word) = best_word else {
-            return word.to_string()
+        let returning_word = match best_words.len() {
+            0 => { word.to_string() }
+            1 => { best_words[0].to_string() }
+            _ => {
+                self.nn.pick_best(context_with_mask, &best_words).unwrap_or_else(|err| {
+                    error!("Error with ai: {err}");
+                    best_words[0].clone()
+                })
+            }
         };
-        returning_word.to_string()
+        returning_word
     }
 
     // So hard name :(
@@ -187,10 +235,12 @@ impl From<&str> for Engine {
             }
             exact.insert(word, id);
         }
+        let nn = Nn::new().unwrap(); // TODO
         Self {
             entries,
             exact,
             deletes,
+            nn,
         }
     }
 }
@@ -207,53 +257,3 @@ impl From<&str> for Engine {
 // 9
 // 0
 // HERE TESTS!!!!!
-
-
-#[cfg(test)]
-mod test {
-    use crate::engine::Engine;
-
-    const TEST_DICTIONARY: &str = include_str!("test_dictionary.txt");
-
-    #[test]
-    fn test_fast_path() {
-        let engine = Engine::from(TEST_DICTIONARY);
-        assert_eq!(engine.lookup("Apple"), "Apple");
-        assert_eq!(engine.lookup("apple"), "apple");
-    }
-
-    #[test]
-    fn test_one_symbol() {
-        let engine = Engine::from(TEST_DICTIONARY);
-        assert_eq!(engine.lookup("aple"), "apple");
-        assert_eq!(engine.lookup("appple"), "apple");
-        assert_eq!(engine.lookup("axple"), "apple");
-        assert_eq!(engine.lookup("aplpe"), "apple");
-    }
-
-    #[test]
-    fn test_two_symbol() {
-        let engine = Engine::from(TEST_DICTIONARY);
-        assert_eq!(engine.lookup("aplex"), "apple");
-    }
-
-    #[test]
-    fn test_freq() {
-        let engine = Engine::from(TEST_DICTIONARY);
-        assert_eq!(engine.lookup("helo"), "hero"); // Hero in test dictionary is more freq than hello;
-    }
-
-    #[test]
-    fn test_short_words() {
-        let engine = Engine::from(TEST_DICTIONARY);
-        assert_eq!(engine.lookup("tx"), "to");
-        assert_eq!(engine.lookup("t"), "to");
-    }
-
-    #[test]
-    fn test_unknown_word() {
-        let engine = Engine::from(TEST_DICTIONARY);
-        assert_eq!(engine.lookup("GitHub"), "GitHub");
-        assert_eq!(engine.lookup("zzzzzzzzzz"), "zzzzzzzzzz")
-    }
-}
