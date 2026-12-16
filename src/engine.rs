@@ -1,9 +1,9 @@
 //! SymSpelling algorithm in Rust. (invented by Wolf Carbe)
 
-use std::collections::{HashMap, HashSet};
-use color_eyre::eyre::OptionExt;
-use tracing::error;
 use crate::nn::Nn;
+use color_eyre::eyre::OptionExt;
+use std::collections::{HashMap, HashSet};
+use tracing::error;
 
 const DICTIONARY: &str = include_str!("frequency_dictionary_en_82_765.txt");
 
@@ -62,7 +62,12 @@ impl Engine {
                 }
             } else {
                 if !token.is_empty() {
-                    let context = format!("{}[MASK]{}", &text[..word_start.ok_or_eyre("That's weird cuz it's probably should been")?], &text[index..]);
+                    let context = format!(
+                        "{}[MASK]{}",
+                        &text[..word_start
+                            .ok_or_eyre("That's weird cuz it's probably should been")?],
+                        &text[index..]
+                    );
                     result.push_str(&self.process_word(&token, &context));
                     word_start = None
                 }
@@ -72,7 +77,11 @@ impl Engine {
         }
 
         if !token.is_empty() {
-            let context = format!("{}[MASK]{}", &text[..word_start.ok_or_eyre("That's weird cuz it's probably should been")?], &text[text.len()..]);
+            let context = format!(
+                "{}[MASK]{}",
+                &text[..word_start.ok_or_eyre("That's weird cuz it's probably should been")?],
+                &text[text.len()..]
+            );
             result.push_str(&self.process_word(&token, &context));
         }
 
@@ -128,11 +137,15 @@ impl Engine {
         }
     }
 
+    // TODO High Complexity ~155
     /// Fixing one word
     fn lookup(&self, word: &str, context_with_mask: &str) -> String {
         let lower = word.to_lowercase();
-        if self.exact.contains_key(&lower) {
-            return word.to_string();
+        if let Some(&id) = self.exact.get(&lower) {
+            let freq = self.entries[id].1;
+            if freq > 1_000_000 {
+                return word.to_string();
+            }
         }
 
         let mut candidates: HashSet<usize> = HashSet::new();
@@ -144,30 +157,40 @@ impl Engine {
 
         let mut best_dist = usize::MAX;
         let mut best_words = Vec::new();
+        let is_suspicios = self
+            .exact
+            .contains_key(&lower);
         for id in candidates {
             let (cand, _) = &self.entries[id];
             let dist = Self::damerau_levenshtein(&lower, cand);
-            if dist > 2 {
-                continue;
-            }
+            if !is_suspicios {
+                if dist > 2 {
+                    continue;
+                }
 
-            if dist < best_dist {
-                best_words.clear();
-                best_dist = dist;
-                best_words.push(cand);
-            } else if dist == best_dist {
-                best_words.push(cand)
+                if dist < best_dist {
+                    best_words.clear();
+                    best_dist = dist;
+                    best_words.push(cand);
+                } else if dist == best_dist {
+                    best_words.push(cand)
+                }
+            } else {
+                if dist == 1 || dist == 0 {
+                    best_words.push(cand)
+                }
             }
         }
         let returning_word = match best_words.len() {
-            0 => { word.to_string() }
-            1 => { best_words[0].to_string() }
-            _ => {
-                self.nn.pick_best(context_with_mask, &best_words).unwrap_or_else(|err| {
+            0 => word.to_string(),
+            1 => best_words[0].to_string(),
+            _ => self
+                .nn
+                .pick_best(context_with_mask, &best_words)
+                .unwrap_or_else(|err| {
                     error!("Error with ai: {err}");
                     best_words[0].clone()
-                })
-            }
+                }),
         };
         returning_word
     }
@@ -192,12 +215,20 @@ impl Engine {
 
         for i in 1..=n {
             for j in 1..=m {
-                let cost = if a_chars[i - 1] == b_chars[j - 1] { 0 } else { 1 };
+                let cost = if a_chars[i - 1] == b_chars[j - 1] {
+                    0
+                } else {
+                    1
+                };
                 let top = dp[i - 1][j] + 1;
                 let left = dp[i][j - 1] + 1;
                 let diag = dp[i - 1][j - 1] + cost;
                 dp[i][j] = top.min(left).min(diag);
-                if i > 1 && j > 1 && a_chars[i - 1] == b_chars[j - 2] && a_chars[i - 2] == b_chars[j - 1] {
+                if i > 1
+                    && j > 1
+                    && a_chars[i - 1] == b_chars[j - 2]
+                    && a_chars[i - 2] == b_chars[j - 1]
+                {
                     dp[i][j] = dp[i][j].min(dp[i - 2][j - 2] + 1);
                 }
             }
@@ -225,7 +256,7 @@ impl From<&str> for Engine {
             let freq = match freq_str.parse::<u64>() {
                 Ok(freq) => freq,
                 Err(_) => {
-                    continue // TODO maybe add here warn!()?
+                    continue; // TODO maybe add here warn!()?
                 }
             };
             let id = entries.len();
