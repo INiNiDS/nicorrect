@@ -11,7 +11,7 @@ pub struct Engine {
     entries: Vec<(String, u64)>,
     exact: HashMap<String, usize>,
     deletes: HashMap<String, Vec<usize>>,
-    nn: Nn,
+    nn: Option<Nn>,
 }
 
 impl Engine {
@@ -137,7 +137,7 @@ impl Engine {
         }
     }
 
-    // TODO High Complexity ~155
+    // TODO High Complexity ~229%
     /// Fixing one word
     fn lookup(&self, word: &str, context_with_mask: &str) -> String {
         let lower = word.to_lowercase();
@@ -157,9 +157,8 @@ impl Engine {
 
         let mut best_dist = usize::MAX;
         let mut best_words = Vec::new();
-        let is_suspicios = self
-            .exact
-            .contains_key(&lower);
+        let is_suspicios = self.exact.contains_key(&lower);
+        let mut best_ids = Vec::new();
         for id in candidates {
             let (cand, _) = &self.entries[id];
             let dist = Self::damerau_levenshtein(&lower, cand);
@@ -170,27 +169,46 @@ impl Engine {
 
                 if dist < best_dist {
                     best_words.clear();
+                    best_ids.clear();
                     best_dist = dist;
                     best_words.push(cand);
+                    best_ids.push(id);
                 } else if dist == best_dist {
-                    best_words.push(cand)
+                    best_words.push(cand);
+                    best_ids.push(id);
                 }
             } else {
-                if dist == 1 || dist == 0 {
-                    best_words.push(cand)
+                if dist == 1 {
+                    best_words.push(cand);
+                } else if dist == 0 {
+                    best_words.push(cand);
+                    best_ids.push(id);
                 }
             }
         }
         let returning_word = match best_words.len() {
             0 => word.to_string(),
             1 => best_words[0].to_string(),
-            _ => self
-                .nn
-                .pick_best(context_with_mask, &best_words)
-                .unwrap_or_else(|err| {
-                    error!("Error with ai: {err}");
-                    best_words[0].clone()
-                }),
+            _ => match &self.nn {
+                Some(nn) => nn
+                    .pick_best(context_with_mask, &best_words)
+                    .unwrap_or_else(|err| {
+                        error!("Error with ai: {err}");
+                        best_words[0].clone()
+                    }),
+                None => {
+                    let mut best_freq = 0;
+                    let mut best_word = "".to_string();
+                    for id in best_ids {
+                        let (cand, freq) = &self.entries[id];
+                        if freq > &best_freq {
+                            best_freq = *freq;
+                            best_word = cand.to_string();
+                        }
+                    }
+                    best_word
+                }
+            },
         };
         returning_word
     }
@@ -266,7 +284,7 @@ impl From<&str> for Engine {
             }
             exact.insert(word, id);
         }
-        let nn = Nn::new().unwrap(); // TODO
+        let nn = Nn::new().ok();
         Self {
             entries,
             exact,
