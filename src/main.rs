@@ -15,6 +15,7 @@ use clap::{Parser};
 use color_eyre::eyre::WrapErr;
 use std::env;
 use std::sync::Arc;
+use reqwest::Url;
 use tokio::task::JoinHandle;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
@@ -57,6 +58,17 @@ struct Args {
     #[arg(short, long, default_value_t = false)]
     /// Starts a server
     start_a_server: bool,
+    /// Sends all requests to another remote
+    #[arg(
+        short,
+        long,
+        conflicts_with = "start_a_server",
+        value_name = "URL",
+        num_args = 0..=1,
+        require_equals = true,
+        default_missing_value = "https://nicorrect.ininids.in.rs/"
+    )]
+    remote: Option<Url>,
 }
 
 struct AppState {

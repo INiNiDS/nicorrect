@@ -3,23 +3,44 @@
 use crate::nn::Nn;
 use color_eyre::eyre::OptionExt;
 use std::collections::{HashMap, HashSet};
+use reqwest::Url;
 use tracing::{error, warn};
+use crate::models::IncomingText;
 
 const DICTIONARY: &str = include_str!("frequency_dictionary_en_82_765.txt");
+
+pub struct EngineConstructor<'a> {
+    pub dictionary: &'a str,
+    pub remote: Option<Url>
+}
 
 pub struct Engine {
     entries: Vec<(String, u64)>,
     exact: HashMap<String, usize>,
     deletes: HashMap<String, Vec<usize>>,
     nn: Option<Nn>,
+    remote: Option<Url>
 }
 
 impl Engine {
-    pub fn new() -> Self {
-        Self::from(DICTIONARY)
+    pub fn new(remote: Option<Url>) -> Self {
+        Self::from(EngineConstructor {
+            dictionary: DICTIONARY,
+            remote,
+        })
     }
 
     pub fn fix(&self, text: &str) -> color_eyre::Result<String> {
+        if let Some(remote) = self.remote.clone() {
+            let text = IncomingText {
+                text: text.to_string()
+            };
+            let client = reqwest::Client::new();
+            let fixed = client.post(remote)
+                .json(&text)
+                .send()
+                .await;
+        }
         let mut result = String::with_capacity(text.len());
         let mut token = String::new(); // Buffer for current word
         let mut word_start = None;
@@ -192,13 +213,13 @@ impl Engine {
         best_word
     }
 
-    fn sort_to_best_ids(&self, candidates: HashSet<usize>, is_suspicios: bool, lower: &str) -> Vec<usize> {
+    fn sort_to_best_ids(&self, candidates: HashSet<usize>, is_suspicious: bool, lower: &str) -> Vec<usize> {
         let mut best_dist = usize::MAX;
         let mut best_ids = Vec::new();
         for id in candidates {
             let (cand, _) = &self.entries[id];
             let dist = Self::damerau_levenshtein(&lower, cand);
-            if !is_suspicios {
+            if !is_suspicious {
                 if dist > 2 {
                     continue;
                 }
@@ -261,10 +282,10 @@ impl Engine {
     }
 }
 
-impl From<&str> for Engine {
-    fn from(value: &str) -> Self {
-        let value = value.trim_start_matches('\u{FEFF}');
-        let lines = value.lines();
+impl From<EngineConstructor<'_>> for Engine {
+    fn from(value: EngineConstructor) -> Self {
+        let text = value.dictionary.trim_start_matches('\u{FEFF}');
+        let lines = text.lines();
         let mut entries: Vec<(String, u64)> = Vec::new();
         let mut exact: HashMap<String, usize> = HashMap::new();
         let mut deletes: HashMap<String, Vec<usize>> = HashMap::new();
@@ -297,6 +318,7 @@ impl From<&str> for Engine {
             exact,
             deletes,
             nn,
+            remote: value.remote,
         }
     }
 }
@@ -313,3 +335,5 @@ impl From<&str> for Engine {
 // 9
 // 0
 // HERE TESTS!!!!!
+
+// Umm actually now there is nothing
