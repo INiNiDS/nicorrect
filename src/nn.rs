@@ -26,7 +26,7 @@ impl Nn {
         })
     }
 
-    pub fn pick_best(&self, text_with_mask: &str, candidates: &Vec<&String>) -> color_eyre::Result<String> {
+    pub fn pick_best(&self, text_with_mask: &str, candidates: &Vec<String>) -> color_eyre::Result<String> {
         let encoding = self.tokenizer.encode(text_with_mask, &EncodeOptions::default()).wait().map_err(|err| eyre!(err))?;
         let token_ids = encoding[0].ids();
         let pos = match token_ids.iter().position(|&id| id == 4) {

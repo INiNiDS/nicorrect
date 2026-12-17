@@ -137,7 +137,6 @@ impl Engine {
         }
     }
 
-    // TODO High Complexity ~229%
     /// Fixing one word
     fn lookup(&self, word: &str, context_with_mask: &str) -> String {
         let lower = word.to_lowercase();
@@ -148,6 +147,28 @@ impl Engine {
             }
         }
 
+        let is_suspicios =  self.nn.is_some() && self.exact.contains_key(&lower);
+        let best_ids = self.filter_candidates(&lower, is_suspicios);
+        let words: Vec<String> = best_ids.iter().map(|&id| self.entries[id].0.clone()).collect();
+        let returning_word = match best_ids.len() {
+            0 => word.to_string(),
+            1 => words[0].clone(),
+            _ => match &self.nn {
+                Some(nn) => nn
+                    .pick_best(context_with_mask, &words)
+                    .unwrap_or_else(|err| {
+                        error!("Error with ai: {err}");
+                        words[0].clone()
+                    }),
+                None => {
+                    self.best_by_frequency(&best_ids)
+                }
+            },
+        }; // Omagad if i make that &str i should rewrite half of function, if i do String it's .clone() everywhere
+        returning_word
+    }
+
+    fn filter_candidates(&self, lower: &str, is_suspicious: bool) -> Vec<usize> {
         let mut candidates: HashSet<usize> = HashSet::new();
         for del in Self::generate_deletes(&lower) {
             if let Some(ids) = self.deletes.get(&del) {
@@ -155,9 +176,24 @@ impl Engine {
             }
         }
 
+        self.sort_to_best_ids(candidates, is_suspicious, lower)
+    }
+
+    fn best_by_frequency(&self, ids: &[usize]) -> String {
+        let mut best_freq = 0;
+        let mut best_word = "".to_string();
+        for id in ids {
+            let (cand, freq) = &self.entries[*id];
+            if freq > &best_freq {
+                best_freq = *freq;
+                best_word = cand.to_string();
+            }
+        }
+        best_word
+    }
+
+    fn sort_to_best_ids(&self, candidates: HashSet<usize>, is_suspicios: bool, lower: &str) -> Vec<usize> {
         let mut best_dist = usize::MAX;
-        let mut best_words = Vec::new();
-        let is_suspicios = self.exact.contains_key(&lower);
         let mut best_ids = Vec::new();
         for id in candidates {
             let (cand, _) = &self.entries[id];
@@ -168,49 +204,19 @@ impl Engine {
                 }
 
                 if dist < best_dist {
-                    best_words.clear();
                     best_ids.clear();
                     best_dist = dist;
-                    best_words.push(cand);
                     best_ids.push(id);
                 } else if dist == best_dist {
-                    best_words.push(cand);
                     best_ids.push(id);
                 }
             } else {
-                if dist == 1 {
-                    best_words.push(cand);
-                } else if dist == 0 {
-                    best_words.push(cand);
+                if dist == 1 || dist == 0 {
                     best_ids.push(id);
                 }
             }
         }
-        let returning_word = match best_words.len() {
-            0 => word.to_string(),
-            1 => best_words[0].to_string(),
-            _ => match &self.nn {
-                Some(nn) => nn
-                    .pick_best(context_with_mask, &best_words)
-                    .unwrap_or_else(|err| {
-                        error!("Error with ai: {err}");
-                        best_words[0].clone()
-                    }),
-                None => {
-                    let mut best_freq = 0;
-                    let mut best_word = "".to_string();
-                    for id in best_ids {
-                        let (cand, freq) = &self.entries[id];
-                        if freq > &best_freq {
-                            best_freq = *freq;
-                            best_word = cand.to_string();
-                        }
-                    }
-                    best_word
-                }
-            },
-        };
-        returning_word
+        best_ids
     }
 
     // So hard name :(
