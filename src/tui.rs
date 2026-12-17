@@ -10,6 +10,8 @@ use ratatui::widgets::{Block, BorderType, Padding};
 use ratatui::{DefaultTerminal, Frame};
 use ratatui_textarea::TextArea;
 use std::time::Duration;
+use tokio::sync::oneshot::error::TryRecvError;
+use tokio::sync::oneshot::Receiver;
 
 const SPEED: f32 = 0.002;
 
@@ -37,7 +39,8 @@ pub enum Fixed {
 pub struct App {
     text: String,
     fixed: Fixed,
-    engine: Arc<Engine>
+    engine: Arc<Engine>,
+    pending: Option<Receiver<color_eyre::Result<String>>>
 }
 
 impl App {
@@ -45,7 +48,8 @@ impl App {
         Self {
             text: text.unwrap_or_default(),
             fixed,
-            engine
+            engine,
+            pending: None,
         }
     }
 
@@ -64,6 +68,22 @@ impl App {
             .build::<LinearGradient>()?;
         let gradients = Gradients {empty: gb_et, fixed: gb_fx};
         loop {
+            if let Some(rx) = &mut self.pending {
+                match rx.try_recv() {
+                    Ok(res) => {
+                        self.pending = None;
+                        let fixed = res?;
+                        textarea = TextArea::new(fixed.lines().map(String::from).collect());
+                        if self.fixed != Fixed::Empty {
+                            self.fixed = Fixed::Fixed
+                        }
+                    }
+                    Err(TryRecvError::Empty) => {}
+                    Err(TryRecvError::Closed) => {
+                        self.pending = None
+                    }
+                }
+            }
             self.change_fixed_status(&textarea);
             let block = self.create_block();
             textarea.set_block(block);
@@ -182,9 +202,13 @@ impl App {
                 if self.fixed != Fixed::Empty {
                     self.fixed = Fixed::Fixed
                 }
-                let mut text = textarea.lines().join("\n");
-                text = self.engine.fix(&text)?;
-                *textarea = TextArea::new(text.lines().map(String::from).collect());
+                let text = textarea.lines().join("\n");
+                let engine = Arc::clone(&self.engine);
+                let (tx, rx) = tokio::sync::oneshot::channel();
+                tokio::spawn(async move {
+                    let _ = tx.send(engine.fix(&text).await);
+                });
+                self.pending= Some(rx);
                 Ok(PollResult::Nothing)
             }
             _ => {

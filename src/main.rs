@@ -1,7 +1,7 @@
 pub mod engine;
 pub mod models;
-pub mod tui;
 pub mod nn;
+pub mod tui;
 
 use crate::engine::Engine;
 use crate::models::{FixedText, IncomingText};
@@ -11,11 +11,11 @@ use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
 use axum::{Json, Router};
-use clap::{Parser};
+use clap::Parser;
 use color_eyre::eyre::WrapErr;
+use reqwest::Url;
 use std::env;
 use std::sync::Arc;
-use reqwest::Url;
 use tokio::task::JoinHandle;
 use tower_http::cors::{Any, CorsLayer};
 use tower_http::trace::TraceLayer;
@@ -66,7 +66,7 @@ struct Args {
         value_name = "URL",
         num_args = 0..=1,
         require_equals = true,
-        default_missing_value = "https://nicorrect.ininids.in.rs/"
+        default_missing_value = "https://nicorrect.ininids.hackclub.app/"
     )]
     remote: Option<Url>,
 }
@@ -81,13 +81,13 @@ async fn main() -> color_eyre::Result<()> {
     color_eyre::install()?;
     dotenvy::dotenv().ok();
     let args = Args::parse();
-    let engine = Arc::new(Engine::new());
+    let engine = Arc::new(Engine::new(args.remote.clone()));
 
     let is_tui_mode = register_logging(&args);
 
     if let Some(texts) = &args.text {
         for text in texts {
-            println!("{}", engine.fix(text)?)
+            println!("{}", engine.fix(text).await?)
         }
 
         if !args.ot && !args.start_a_server {
@@ -147,6 +147,7 @@ async fn axfix(
         text: state
             .engine
             .fix(&payload.text)
+            .await
             .wrap_err("Problem with fixing text")?,
     };
     Ok(Json(fixed))
