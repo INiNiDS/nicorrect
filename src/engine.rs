@@ -3,7 +3,7 @@
 use crate::nn::Nn;
 use color_eyre::eyre::OptionExt;
 use std::collections::{HashMap, HashSet};
-use tracing::error;
+use tracing::{error, warn};
 
 const DICTIONARY: &str = include_str!("frequency_dictionary_en_82_765.txt");
 
@@ -280,7 +280,8 @@ impl From<&str> for Engine {
             let freq = match freq_str.parse::<u64>() {
                 Ok(freq) => freq,
                 Err(_) => {
-                    continue; // TODO maybe add here warn!()?
+                    warn!("Word {word} does not have freq, skipping");
+                    continue;
                 }
             };
             let id = entries.len();
