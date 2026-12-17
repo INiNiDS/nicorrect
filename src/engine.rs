@@ -1,17 +1,17 @@
 //! SymSpelling algorithm in Rust. (invented by Wolf Carbe)
 
+use crate::models::IncomingText;
 use crate::nn::Nn;
 use color_eyre::eyre::OptionExt;
+use reqwest::{Client, Url};
 use std::collections::{HashMap, HashSet};
-use reqwest::Url;
 use tracing::{error, warn};
-use crate::models::IncomingText;
 
 const DICTIONARY: &str = include_str!("frequency_dictionary_en_82_765.txt");
 
 pub struct EngineConstructor<'a> {
     pub dictionary: &'a str,
-    pub remote: Option<Url>
+    pub remote: Option<Url>,
 }
 
 pub struct Engine {
@@ -19,7 +19,8 @@ pub struct Engine {
     exact: HashMap<String, usize>,
     deletes: HashMap<String, Vec<usize>>,
     nn: Option<Nn>,
-    remote: Option<Url>
+    remote: Option<Url>,
+    client: Client,
 }
 
 impl Engine {
@@ -30,16 +31,11 @@ impl Engine {
         })
     }
 
-    pub fn fix(&self, text: &str) -> color_eyre::Result<String> {
-        if let Some(remote) = self.remote.clone() {
-            let text = IncomingText {
-                text: text.to_string()
-            };
-            let client = reqwest::Client::new();
-            let fixed = client.post(remote)
-                .json(&text)
-                .send()
-                .await;
+    pub async fn fix(&self, text: &str) -> color_eyre::Result<String> {
+        if let Some(remote) = &self.remote {
+            if let Ok(fixed) = self.try_remote(remote, text).await {
+                return Ok(fixed);
+            }
         }
         let mut result = String::with_capacity(text.len());
         let mut token = String::new(); // Buffer for current word
@@ -136,6 +132,22 @@ impl Engine {
         hashset
     }
 
+    pub async fn try_remote(&self, remote: &Url, text: &str) -> color_eyre::Result<String> {
+        let text = IncomingText {
+            text: text.to_string(),
+        };
+        let fixed = self
+            .client
+            .post(remote.clone())
+            .json(&text)
+            .send()
+            .await?
+            .error_for_status()?;
+
+        let fixed: IncomingText = fixed.json().await?;
+        Ok(fixed.text)
+    }
+
     fn process_word(&self, word: &str, context_with_mask: &str) -> String {
         if !word.chars().all(|c| c.is_alphabetic()) {
             return word.to_string();
@@ -168,9 +180,12 @@ impl Engine {
             }
         }
 
-        let is_suspicios =  self.nn.is_some() && self.exact.contains_key(&lower);
+        let is_suspicios = self.nn.is_some() && self.exact.contains_key(&lower);
         let best_ids = self.filter_candidates(&lower, is_suspicios);
-        let words: Vec<String> = best_ids.iter().map(|&id| self.entries[id].0.clone()).collect();
+        let words: Vec<String> = best_ids
+            .iter()
+            .map(|&id| self.entries[id].0.clone())
+            .collect();
         let returning_word = match best_ids.len() {
             0 => word.to_string(),
             1 => words[0].clone(),
@@ -181,9 +196,7 @@ impl Engine {
                         error!("Error with ai: {err}");
                         words[0].clone()
                     }),
-                None => {
-                    self.best_by_frequency(&best_ids)
-                }
+                None => self.best_by_frequency(&best_ids),
             },
         }; // Omagad if i make that &str i should rewrite half of function, if i do String it's .clone() everywhere
         returning_word
@@ -213,7 +226,12 @@ impl Engine {
         best_word
     }
 
-    fn sort_to_best_ids(&self, candidates: HashSet<usize>, is_suspicious: bool, lower: &str) -> Vec<usize> {
+    fn sort_to_best_ids(
+        &self,
+        candidates: HashSet<usize>,
+        is_suspicious: bool,
+        lower: &str,
+    ) -> Vec<usize> {
         let mut best_dist = usize::MAX;
         let mut best_ids = Vec::new();
         for id in candidates {
@@ -289,6 +307,10 @@ impl From<EngineConstructor<'_>> for Engine {
         let mut entries: Vec<(String, u64)> = Vec::new();
         let mut exact: HashMap<String, usize> = HashMap::new();
         let mut deletes: HashMap<String, Vec<usize>> = HashMap::new();
+        let client = Client::builder()
+            .timeout(std::time::Duration::from_secs(3))
+            .build()
+            .unwrap_or_default();
         for line in lines {
             let mut parts = line.split_whitespace();
             let Some(word) = parts.next() else {
@@ -319,6 +341,7 @@ impl From<EngineConstructor<'_>> for Engine {
             deletes,
             nn,
             remote: value.remote,
+            client,
         }
     }
 }
