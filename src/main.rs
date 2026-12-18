@@ -126,7 +126,7 @@ async fn start_a_server(state: AppState) -> color_eyre::Result<()> {
     let router = Router::new()
         .route("/fix", axum::routing::post(axfix))
         .layer(TraceLayer::new_for_http())
-        .layer(CorsLayer::new().allow_origin(Any))
+        .layer(CorsLayer::permissive())
         .with_state(Arc::from(state)); // Be Careful!!
     let listener = tokio::net::TcpListener::bind(format!(
         "{}:{}",
