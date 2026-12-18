@@ -1,6 +1,6 @@
 chrome.runtime.onMessage.addListener((request, sender, sendResponse) => {
     if (request.action === "fixText") {
-        fetch("http://localhost:9123/fix", {
+        fetch("http://nicorrect.ininids.hackclub.app/fix", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ text: request.text }),
