@@ -17,9 +17,10 @@ use reqwest::Url;
 use std::env;
 use std::sync::Arc;
 use tokio::task::JoinHandle;
-use tower_http::cors::{Any, CorsLayer};
+use tower_http::cors::CorsLayer;
 use tower_http::trace::TraceLayer;
 use tracing::{error, info};
+use tracing_appender::non_blocking::WorkerGuard;
 use tracing_subscriber::EnvFilter;
 use tracing_subscriber::layer::SubscriberExt;
 use tracing_subscriber::util::SubscriberInitExt;
@@ -83,7 +84,7 @@ async fn main() -> color_eyre::Result<()> {
     let args = Args::parse();
     let engine = Arc::new(Engine::new(args.remote.clone()));
 
-    let is_tui_mode = register_logging(&args);
+    let (is_tui_mode, _guard) = register_logging(&args);
 
     if let Some(texts) = &args.text {
         for text in texts {
@@ -154,8 +155,8 @@ async fn axfix(
 }
 
 // Returns is tui mode
-fn register_logging(args: &Args) -> bool {
-    let (non_blocking_writer, _guard) =
+fn register_logging(args: &Args) -> (bool, WorkerGuard) {
+    let (non_blocking_writer, guard) =
         tracing_appender::non_blocking(tracing_appender::rolling::daily("logs", "app.log"));
     let file_layer = tracing_subscriber::fmt::layer()
         .with_writer(non_blocking_writer)
@@ -174,7 +175,7 @@ fn register_logging(args: &Args) -> bool {
         .with(terminal_layer)
         .with(tracing_error::ErrorLayer::default())
         .init();
-    is_tui_mode
+    (is_tui_mode, guard)
 }
 
 fn start_server_if_should(should: bool, engine: Arc<Engine>) -> Option<JoinHandle<()>> {
