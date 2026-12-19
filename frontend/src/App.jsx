@@ -18,7 +18,7 @@ function App() {
                         const text_for_backend = {
                             text: text
                         }
-                        const fixed = await fetch("/api/fix", { // I really don't want to change exe on server
+                        const fixed = await fetch("https://nicorrect.ininids.hackclub.app/fix", { // I really don't want to change exe on server
                             method: 'POST',
                             headers: {
                                 'Content-Type': 'application/json'

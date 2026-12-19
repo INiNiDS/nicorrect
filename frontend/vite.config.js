@@ -9,13 +9,4 @@ export default defineConfig({
     apply: 'serve',
   },
   plugins: [react(), tailwindcss()],
-  server: {
-    proxy: {
-      '/api': {
-        target: 'https://nicorrect.ininids.hackclub.app/',
-        changeOrigin: true,
-        rewrite: (path) => path.replace(/^\/api/, ''),
-      }
-    }
-  }
 })
