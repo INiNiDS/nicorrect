@@ -2,7 +2,7 @@ name: Deploy Vite frontend to GitHub Pages
 
 on:
   push:
-    branches: ['main']
+    branches: ['feat/btrcorrect']
   workflow_dispatch:
 
 permissions:
