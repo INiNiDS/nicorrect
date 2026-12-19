@@ -15,6 +15,7 @@ You can use several things:
 2. Pass text in cli: `nicorrect "text to fix"`
 3. API - run `nicorrect -s` and send a request to url (basic http://127.0.0.1:9123/) for fix endpoint (/fix).
 4. Web Extension - Install extension in your browser (with developer mode on Chromium, or from Firefox Add-ons) (needs `nicorrect -s` enabled)
+5. Site https://nicorrect.ininids.in.rs
 
 ## How && Why I built this
 
@@ -43,7 +44,8 @@ Install from https://github.com/ininids/nicorrect/releases
 ### Web Extension
 
 
-As Mozilla still didn't approve my project you have two options: 
+As Mozilla still didn't approve my project you have two options: [manifest.json](extension/manifest.json)
+[README.md](README.md)
 
 1. Chrome (and forks): Go to `chrome://extensions`, enable Developer Mode, then press Load Unpacked, and choose folder extension/
 2. Firefox (and forks): Go to `about:debugging#/runtime/this-firefox`, Press Load Temporary add-on and choose extension/manifest.json.
@@ -71,30 +73,15 @@ And you will receive
 }
 ```
 
-## Note
+## Remote
 
-This is a first version, so you basically will have bad autocorrection
-
-For example:
-
-You wrote: 
-> You probably ned some money th your bill. It's ok
-
-Then you correct and think:
-> You probably need some money to your bill. It's ok
-
-But receive:
-> You probably ned some money the your bill. It'is of
-
-The reason is word Ned is existing, and the much frequenter than to. 
-
-In next Weeks I want to upgrade algorithm.
+Now you can use remote url in CLI with --remote. 
+If you don't pass anything after --remote it will be default remote: https://nicorrect.ininids.hackclub.app hosted on Nest. And extension now also uses this remote instead of localhost.
 
 ## Credits
 
 Some credits to creator of SymSpell algorithm - Wolf Carbe.
 Thanks!
-
 
 ## License
 
